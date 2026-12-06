@@ -1,0 +1,16 @@
+[Unit]
+Description=xbnode instance %i - Xboard AnyTLS node backend
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/xbnode/xbnode -config /etc/xbnode/%i/config.json
+Restart=always
+RestartSec=3
+LimitNOFILE=1048576
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+
+[Install]
+WantedBy=multi-user.target
