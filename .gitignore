@@ -1,0 +1,17 @@
+# Built binary
+/xbnode
+*.test
+
+# Local data (certs, traffic state)
+/data/
+pending.json
+*.pem
+
+# Local config containing the panel token
+config.json
+config.local.json
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/
