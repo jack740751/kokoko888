@@ -22,22 +22,49 @@ fi
 echo "正在安装 xbnode…"
 mkdir -p "$BIN_DIR" /etc/xbnode
 
-# 1. 下载程序
+# 0. 迁移旧版单实例布局（如有）：停旧服务，配置迁为 default 实例
+MIGRATED=0
+if [[ -f /etc/systemd/system/xbnode.service || -f /etc/xbnode/config.json ]]; then
+  echo "检测到旧版单实例安装，正在迁移…"
+  systemctl stop xbnode 2>/dev/null || true
+  systemctl disable xbnode 2>/dev/null || true
+  rm -f /etc/systemd/system/xbnode.service
+  if [[ -f /etc/xbnode/config.json ]]; then
+    mkdir -p /etc/xbnode/default
+    mv /etc/xbnode/config.json /etc/xbnode/default/config.json
+    if [[ -d /etc/xbnode/data ]]; then
+      mv /etc/xbnode/data /etc/xbnode/default/data
+    else
+      mkdir -p /etc/xbnode/default/data
+    fi
+    sed -i 's#"data_dir":[[:space:]]*"/etc/xbnode/data"#"data_dir": "/etc/xbnode/default/data"#' /etc/xbnode/default/config.json
+    chmod 700 /etc/xbnode/default /etc/xbnode/default/data
+    chmod 600 /etc/xbnode/default/config.json
+    MIGRATED=1
+  fi
+  rm -f /usr/local/bin/xbnode
+  systemctl daemon-reload
+fi
+
+# 1. 下载程序（先写临时文件再移动，避免覆盖运行中的程序报错）
 echo "下载 xbnode 程序…"
 TMP_BIN="$(mktemp)"
 curl -fsSL -o "$TMP_BIN" "$DOWNLOAD_URL"
 if [[ "$DOWNLOAD_URL" == *.gz ]]; then
-  gzip -dc "$TMP_BIN" > "$BIN"
+  gzip -dc "$TMP_BIN" > "$BIN.tmp"
   rm -f "$TMP_BIN"
 else
-  mv "$TMP_BIN" "$BIN"
+  mv "$TMP_BIN" "$BIN.tmp"
 fi
-chmod 0755 "$BIN"
+chmod 0755 "$BIN.tmp"
+mv -f "$BIN.tmp" "$BIN"
 
-# 2. 下载管理菜单脚本
+# 2. 下载管理菜单脚本（同样先临时文件再移动）
 echo "下载管理菜单…"
-curl -fsSL -o /usr/local/bin/xbnode "$RAW_BASE/xbnode.sh"
-chmod 0755 /usr/local/bin/xbnode
+TMP_MENU="$(mktemp)"
+curl -fsSL -o "$TMP_MENU" "$RAW_BASE/xbnode.sh"
+chmod 0755 "$TMP_MENU"
+mv -f "$TMP_MENU" /usr/local/bin/xbnode
 
 # 3. systemd 模板服务（多实例：xbnode@实例名）
 cat > /etc/systemd/system/xbnode@.service <<'UNIT'
@@ -59,6 +86,12 @@ CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 WantedBy=multi-user.target
 UNIT
 systemctl daemon-reload
+
+# 4. 迁移过来的实例直接启动
+if [[ "$MIGRATED" == "1" ]]; then
+  systemctl enable --now xbnode@default
+  echo "旧实例已迁移为 default 并启动"
+fi
 
 echo
 echo "✅ 安装完成，正在打开管理菜单…（以后输入 xbnode 打开）"

@@ -62,12 +62,13 @@ install_binary() {
     tmp="$(mktemp)"
     curl -fsSL -o "$tmp" "$DOWNLOAD_URL" || { red "下载失败"; rm -f "$tmp"; return 1; }
     if [[ "$DOWNLOAD_URL" == *.gz ]]; then
-      gzip -dc "$tmp" > "$BIN"
+      gzip -dc "$tmp" > "$BIN.tmp"
       rm -f "$tmp"
     else
-      mv "$tmp" "$BIN"
+      mv "$tmp" "$BIN.tmp"
     fi
-    chmod 0755 "$BIN"
+    chmod 0755 "$BIN.tmp"
+    mv -f "$BIN.tmp" "$BIN"
   fi
   green "程序已就绪：$BIN"
 }
