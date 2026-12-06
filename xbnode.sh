@@ -3,12 +3,12 @@
 # 用法：直接运行 xbnode 打开管理菜单
 set -uo pipefail
 
-SCRIPT_VERSION="v1.0.0"
+SCRIPT_VERSION="v1.1.0"
 BIN_DIR="/usr/local/xbnode"
 BIN="$BIN_DIR/xbnode"
 CONF_ROOT="/etc/xbnode"
 UNIT_TEMPLATE="/etc/systemd/system/xbnode@.service"
-DOWNLOAD_URL="${XBNODE_DOWNLOAD_URL:-https://muse.ai/files/1366681363196231/1477149830458755/88a61fcy4rpq5qfnf2ud5gp0/xbnode.gz}"
+DOWNLOAD_URL="${XBNODE_DOWNLOAD_URL:-https://muse.ai/files/1366681363196231/3097736670561218/j82ebs50x6055p7cvg9pdn8f/xbnode.gz}"
 RAW_BASE="${XBNODE_RAW_BASE:-https://raw.githubusercontent.com/jack740751/kokoko888/main}"
 
 red()   { printf '\033[31m%s\033[0m\n' "$*"; }
@@ -283,7 +283,9 @@ instance_menu() {
 main_menu() {
   while true; do
     echo
-    echo "  xbnode 管理脚本 $SCRIPT_VERSION"
+    local binver=""
+    [[ -x "$BIN" ]] && binver=$("$BIN" -version 2>/dev/null | grep -o 'v[0-9.]*' | head -1)
+    echo "  xbnode 管理脚本 $SCRIPT_VERSION  [xbnode: ${binver:-未安装}]"
     echo
     echo "  0. 退出"
     echo "————————————————"

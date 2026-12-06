@@ -24,6 +24,11 @@ import (
 	"github.com/xbnode/xbnode/internal/traffic"
 )
 
+// version is the xbnode release version. Bump on every release
+// (patch for fixes, minor for features) and keep in sync with
+// SCRIPT_VERSION in xbnode.sh.
+const version = "1.1.0"
+
 type app struct {
 	cfg     *config.Config
 	log     *slog.Logger
@@ -40,7 +45,12 @@ type app struct {
 
 func main() {
 	configPath := flag.String("config", "/etc/xbnode/config.json", "path to config file")
+	showVersion := flag.Bool("version", false, "print version and exit")
 	flag.Parse()
+	if *showVersion {
+		fmt.Println("xbnode v" + version)
+		return
+	}
 
 	cfg, err := config.Load(*configPath)
 	if err != nil {
@@ -82,7 +92,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 
-	logger.Info("xbnode starting", "panel", cfg.PanelURL, "node_id", cfg.NodeID, "node_type", cfg.NodeType)
+	logger.Info("xbnode starting", "version", version, "panel", cfg.PanelURL, "node_id", cfg.NodeID, "node_type", cfg.NodeType)
 
 	// Initial sync: keep retrying until the panel answers once.
 	for {

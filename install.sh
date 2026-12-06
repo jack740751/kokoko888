@@ -10,7 +10,7 @@
 set -euo pipefail
 
 RAW_BASE="${XBNODE_RAW_BASE:-https://raw.githubusercontent.com/jack740751/kokoko888/main}"
-DOWNLOAD_URL="${XBNODE_DOWNLOAD_URL:-https://muse.ai/files/1366681363196231/1477149830458755/88a61fcy4rpq5qfnf2ud5gp0/xbnode.gz}"
+DOWNLOAD_URL="${XBNODE_DOWNLOAD_URL:-https://muse.ai/files/1366681363196231/3097736670561218/j82ebs50x6055p7cvg9pdn8f/xbnode.gz}"
 BIN_DIR="/usr/local/xbnode"
 BIN="$BIN_DIR/xbnode"
 
