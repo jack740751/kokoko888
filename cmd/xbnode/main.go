@@ -27,7 +27,7 @@ import (
 // version is the xbnode release version. Bump on every release
 // (patch for fixes, minor for features) and keep in sync with
 // SCRIPT_VERSION in xbnode.sh.
-const version = "1.1.1"
+const version = "1.1.3"
 
 type app struct {
 	cfg     *config.Config
