@@ -86,8 +86,8 @@ elif [[ -n "$DOWNLOAD_URL" ]]; then
   TMP_BIN="$(mktemp)"
   curl -fsSL -o "$TMP_BIN" "$DOWNLOAD_URL"
   if [[ "$DOWNLOAD_URL" == *.gz ]]; then
-    gunzip -f "$TMP_BIN"
-    mv "$TMP_BIN" "$BIN_DST"
+    gzip -dc "$TMP_BIN" > "$BIN_DST"
+    rm -f "$TMP_BIN"
   else
     mv "$TMP_BIN" "$BIN_DST"
   fi
@@ -96,6 +96,8 @@ else
   echo "找不到 xbnode 程序：请把程序放到脚本同目录，或设置 XBNODE_DOWNLOAD_URL" >&2
   exit 1
 fi
+
+PANEL="${PANEL%/}"
 
 mkdir -p /etc/xbnode/data
 chmod 700 /etc/xbnode /etc/xbnode/data
