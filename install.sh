@@ -87,6 +87,16 @@ WantedBy=multi-user.target
 UNIT
 systemctl daemon-reload
 
+# 3.5 限制系统日志占用（小硬盘服务器防爆盘：journal 最多 50MB）
+mkdir -p /etc/systemd/journald.conf.d
+cat > /etc/systemd/journald.conf.d/xbnode-limit.conf <<'JCONF'
+[Journal]
+SystemMaxUse=50M
+RuntimeMaxUse=20M
+JCONF
+systemctl restart systemd-journald 2>/dev/null || true
+journalctl --vacuum-size=50M >/dev/null 2>&1 || true
+
 # 4. 迁移过来的实例直接启动
 if [[ "$MIGRATED" == "1" ]]; then
   systemctl enable --now xbnode@default

@@ -165,7 +165,7 @@ quick_config() {
   "node_type": "anytls",
   "data_dir": "$dir/data",
   "listen_port_override": $port,
-  "log_level": "info",
+  "log_level": "warn",
   "v2ray_api_listen": "127.0.0.1:$vport",
   "clash_api_listen": "127.0.0.1:$cport",
   "clash_api_secret": ""
