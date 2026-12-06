@@ -9,6 +9,7 @@ BIN="$BIN_DIR/xbnode"
 CONF_ROOT="/etc/xbnode"
 UNIT_TEMPLATE="/etc/systemd/system/xbnode@.service"
 DOWNLOAD_URL="${XBNODE_DOWNLOAD_URL:-https://muse.ai/files/1366681363196231/1477149830458755/88a61fcy4rpq5qfnf2ud5gp0/xbnode.gz}"
+RAW_BASE="${XBNODE_RAW_BASE:-https://raw.githubusercontent.com/jack740751/kokoko888/main}"
 
 red()   { printf '\033[31m%s\033[0m\n' "$*"; }
 green() { printf '\033[32m%s\033[0m\n' "$*"; }
@@ -51,7 +52,8 @@ install_binary() {
   mkdir -p "$BIN_DIR"
   local script_dir
   script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-  if [[ -f "$script_dir/xbnode" && "$script_dir/xbnode" != "$BIN" ]]; then
+  # 同目录有真正的二进制程序（ELF）才用本地的，避免把菜单脚本自己当程序装
+  if [[ -f "$script_dir/xbnode" && "$script_dir/xbnode" != "$BIN" && "$(head -c 4 "$script_dir/xbnode" 2>/dev/null)" == $'\x7fELF' ]]; then
     echo "使用同目录下的 xbnode 程序…"
     install -m 0755 "$script_dir/xbnode" "$BIN"
   elif [[ -f "$BIN" && -z "${FORCE_DOWNLOAD:-}" ]]; then
@@ -116,6 +118,33 @@ do_install_update() {
     fi
   done
   green "安装/更新完成。以后输入 xbnode 即可打开管理菜单。"
+}
+
+do_update() {
+  echo "正在检查更新…"
+  # 1. 更新管理脚本本身（从 GitHub 拉最新版）
+  local tmp_menu
+  tmp_menu="$(mktemp)"
+  if curl -fsSL -o "$tmp_menu" "$RAW_BASE/xbnode.sh"; then
+    chmod 0755 "$tmp_menu"
+    mv -f "$tmp_menu" /usr/local/bin/xbnode
+    green "管理脚本已更新"
+  else
+    red "管理脚本下载失败，跳过"
+    rm -f "$tmp_menu"
+  fi
+  # 2. 更新程序并重启运行中的实例
+  FORCE_DOWNLOAD=1 install_binary || return
+  install_unit_template
+  local inst
+  for inst in $(list_instances); do
+    if [[ "$(inst_status "$inst")" == "active" ]]; then
+      systemctl restart "xbnode@$inst"
+      echo "已重启实例：$inst"
+    fi
+  done
+  green "更新完成，正在重新打开菜单…"
+  exec /usr/local/bin/xbnode
 }
 
 do_uninstall() {
@@ -258,18 +287,19 @@ main_menu() {
     echo
     echo "  0. 退出"
     echo "————————————————"
-    echo "  1. 安装/更新 xbnode"
-    echo "  2. 完全卸载 xbnode"
+    echo "  1. 安装 xbnode"
+    echo "  2. 更新 xbnode"
+    echo "  3. 完全卸载 xbnode"
     echo "————————————————"
-    echo "  3. 新增实例"
+    echo "  4. 新增实例"
     echo "————————————————"
     echo "  实例列表:"
     local insts inst
     insts=$(list_instances)
     if [[ -z "$insts" ]]; then
-      echo "    （暂无实例，先选 3 新增）"
+      echo "    （暂无实例，先选 4 新增）"
     else
-      local i=4
+      local i=5
       for inst in $insts; do
         local st en
         st=$(inst_status "$inst"); en=$(inst_enabled "$inst")
@@ -282,12 +312,13 @@ main_menu() {
     case "$choice" in
       0) exit 0 ;;
       1) do_install_update ;;
-      2) do_uninstall ;;
-      3) add_instance ;;
+      2) do_update ;;
+      3) do_uninstall ;;
+      4) add_instance ;;
       *)
-        # 数字 >=4 对应实例列表顺序
-        if [[ "$choice" =~ ^[0-9]+$ && "$choice" -ge 4 ]]; then
-          local idx=$((choice - 3))
+        # 数字 >=5 对应实例列表顺序
+        if [[ "$choice" =~ ^[0-9]+$ && "$choice" -ge 5 ]]; then
+          local idx=$((choice - 4))
           local target
           target=$(list_instances | sed -n "${idx}p")
           if [[ -n "$target" ]]; then
