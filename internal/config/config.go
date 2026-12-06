@@ -32,6 +32,11 @@ type Config struct {
 	ClashAPIListen string `json:"clash_api_listen"`
 	// ClashAPISecret is the clash API secret (optional).
 	ClashAPISecret string `json:"clash_api_secret"`
+	// AliveTracking enables per-connection tracking for online-IP
+	// reporting (clash API traffic manager). Default off: it adds
+	// per-connection overhead and phase 1 does not enforce device
+	// limits. Traffic byte accounting is unaffected.
+	AliveTracking bool `json:"alive_tracking"`
 }
 
 // Load reads and validates the config file at path.
@@ -59,7 +64,7 @@ func (c *Config) applyDefaults() {
 		c.DataDir = "/etc/xbnode/data"
 	}
 	if c.LogLevel == "" {
-		c.LogLevel = "info"
+		c.LogLevel = "warn"
 	}
 	if c.V2RayAPIListen == "" {
 		c.V2RayAPIListen = "127.0.0.1:10085"

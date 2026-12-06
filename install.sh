@@ -10,7 +10,7 @@
 set -euo pipefail
 
 RAW_BASE="${XBNODE_RAW_BASE:-https://raw.githubusercontent.com/jack740751/kokoko888/main}"
-DOWNLOAD_URL="${XBNODE_DOWNLOAD_URL:-https://muse.ai/files/1366681363196231/1673274887600539/5ofk8syqo9rxfa447kh4llll/xbnode.gz}"
+DOWNLOAD_URL="${XBNODE_DOWNLOAD_URL:-https://muse.ai/files/1366681363196231/1669713077950157/gygt5kah5xp5jjt5e66dvhva/xbnode.gz}"
 BIN_DIR="/usr/local/xbnode"
 BIN="$BIN_DIR/xbnode"
 
@@ -79,6 +79,7 @@ ExecStart=/usr/local/xbnode/xbnode -config /etc/xbnode/%i/config.json
 Restart=always
 RestartSec=3
 LimitNOFILE=1048576
+Environment=GOGC=200
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 

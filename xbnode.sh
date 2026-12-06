@@ -3,12 +3,12 @@
 # 用法：直接运行 xbnode 打开管理菜单
 set -uo pipefail
 
-SCRIPT_VERSION="v1.1.3"
+SCRIPT_VERSION="v1.2.0"
 BIN_DIR="/usr/local/xbnode"
 BIN="$BIN_DIR/xbnode"
 CONF_ROOT="/etc/xbnode"
 UNIT_TEMPLATE="/etc/systemd/system/xbnode@.service"
-DOWNLOAD_URL="${XBNODE_DOWNLOAD_URL:-https://muse.ai/files/1366681363196231/1673274887600539/5ofk8syqo9rxfa447kh4llll/xbnode.gz}"
+DOWNLOAD_URL="${XBNODE_DOWNLOAD_URL:-https://muse.ai/files/1366681363196231/1669713077950157/gygt5kah5xp5jjt5e66dvhva/xbnode.gz}"
 RAW_BASE="${XBNODE_RAW_BASE:-https://raw.githubusercontent.com/jack740751/kokoko888/main}"
 
 red()   { printf '\033[31m%s\033[0m\n' "$*"; }
@@ -88,6 +88,7 @@ ExecStart=/usr/local/xbnode/xbnode -config /etc/xbnode/%i/config.json
 Restart=always
 RestartSec=3
 LimitNOFILE=1048576
+Environment=GOGC=200
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 
@@ -195,6 +196,7 @@ quick_config() {
   "data_dir": "$dir/data",
   "listen_port_override": $port,
   "log_level": "warn",
+  "alive_tracking": false,
   "v2ray_api_listen": "127.0.0.1:$vport",
   "clash_api_listen": "127.0.0.1:$cport",
   "clash_api_secret": ""

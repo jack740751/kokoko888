@@ -27,7 +27,7 @@ import (
 // version is the xbnode release version. Bump on every release
 // (patch for fixes, minor for features) and keep in sync with
 // SCRIPT_VERSION in xbnode.sh.
-const version = "1.1.3"
+const version = "1.2.0"
 
 type app struct {
 	cfg     *config.Config
@@ -246,6 +246,7 @@ func (a *app) syncOnce(ctx context.Context, initial bool) error {
 		ClashAPIListen: a.cfg.ClashAPIListen,
 		ClashAPISecret: a.cfg.ClashAPISecret,
 		LogLevel:       a.cfg.LogLevel,
+		AliveTracking:  a.cfg.AliveTracking,
 	})
 	if err != nil {
 		return err
@@ -309,15 +310,17 @@ func (a *app) pushOnce(ctx context.Context) {
 		a.log.Warn("save traffic state", "err", err)
 	}
 
-	alive := a.core.Alive()
-	if err := a.panel.PushAlive(ctx, alive); err != nil {
-		a.log.Warn("push alive failed", "err", err)
-	}
+	if a.cfg.AliveTracking {
+		alive := a.core.Alive()
+		if err := a.panel.PushAlive(ctx, alive); err != nil {
+			a.log.Warn("push alive failed", "err", err)
+		}
 
-	if list, err := a.panel.FetchAliveList(ctx); err == nil {
-		a.log.Debug("alivelist fetched", "users", len(list))
-	} else {
-		a.log.Warn("fetch alivelist failed", "err", err)
+		if list, err := a.panel.FetchAliveList(ctx); err == nil {
+			a.log.Debug("alivelist fetched", "users", len(list))
+		} else {
+			a.log.Warn("fetch alivelist failed", "err", err)
+		}
 	}
 
 	st := a.stats.Collect()

@@ -40,6 +40,9 @@ type Params struct {
 	ClashAPIListen string
 	ClashAPISecret string
 	LogLevel       string
+	// AliveTracking enables the clash API traffic manager for
+	// online-IP reporting. Off by default (less per-conn overhead).
+	AliveTracking bool
 }
 
 // BuildConfig renders the sing-box JSON config.
@@ -94,11 +97,13 @@ func BuildConfig(p Params) ([]byte, error) {
 					"users":   names,
 				},
 			},
-			"clash_api": map[string]any{
-				"external_controller": p.ClashAPIListen,
-				"secret":              p.ClashAPISecret,
-			},
 		},
+	}
+	if p.AliveTracking {
+		cfg["experimental"].(map[string]any)["clash_api"] = map[string]any{
+			"external_controller": p.ClashAPIListen,
+			"secret":              p.ClashAPISecret,
+		}
 	}
 	return json.Marshal(cfg)
 }
