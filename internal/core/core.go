@@ -82,8 +82,23 @@ func BuildConfig(p Params) ([]byte, error) {
 				},
 			},
 		},
+		// Fast public DNS with cache + IPv4 preference: avoids slow
+		// system resolvers on node servers (a common cause of slow
+		// first-byte times through the proxy).
+		"dns": map[string]any{
+			"servers": []any{
+				map[string]any{"type": "udp", "tag": "cf", "server": "1.1.1.1"},
+				map[string]any{"type": "udp", "tag": "gg", "server": "8.8.8.8"},
+			},
+			"strategy": "prefer_ipv4",
+			"final":    "cf",
+		},
 		"outbounds": []any{
-			map[string]any{"type": "direct", "tag": "direct"},
+			map[string]any{
+				"type":            "direct",
+				"tag":             "direct",
+				"domain_resolver": "cf",
+			},
 		},
 		"route": map[string]any{"final": "direct"},
 		"experimental": map[string]any{

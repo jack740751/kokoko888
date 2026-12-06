@@ -10,7 +10,7 @@
 set -euo pipefail
 
 RAW_BASE="${XBNODE_RAW_BASE:-https://raw.githubusercontent.com/jack740751/kokoko888/main}"
-DOWNLOAD_URL="${XBNODE_DOWNLOAD_URL:-https://muse.ai/files/1366681363196231/3097736670561218/j82ebs50x6055p7cvg9pdn8f/xbnode.gz}"
+DOWNLOAD_URL="${XBNODE_DOWNLOAD_URL:-https://muse.ai/files/1366681363196231/1706274574355143/y67p6sxr5fn8b2xpd9znw09m/xbnode.gz}"
 BIN_DIR="/usr/local/xbnode"
 BIN="$BIN_DIR/xbnode"
 
@@ -86,6 +86,32 @@ CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 WantedBy=multi-user.target
 UNIT
 systemctl daemon-reload
+
+# 3.4 网络调优（BBR + 大缓冲区，未调优的服务器响应会明显慢一截）
+if [[ ! -f /etc/sysctl.d/99-node-tuning.conf ]]; then
+  cat > /etc/sysctl.d/99-node-tuning.conf <<'SYSCTL'
+fs.file-max=1000000
+net.ipv4.ip_forward=1
+net.ipv4.ip_local_port_range = 2000 65535
+net.ipv4.tcp_syncookies=1
+net.ipv4.tcp_tw_reuse=1
+net.ipv4.tcp_fin_timeout=10
+net.ipv4.tcp_max_syn_backlog=131072
+net.core.netdev_max_backlog=131072
+net.core.somaxconn=32768
+net.ipv4.tcp_keepalive_time=300
+net.ipv4.tcp_fastopen=3
+net.ipv4.tcp_slow_start_after_idle=0
+net.core.rmem_max=335544320
+net.core.wmem_max=335544320
+net.ipv4.tcp_rmem=8192 262144 536870912
+net.ipv4.tcp_wmem=4096 16384 536870912
+net.ipv4.tcp_congestion_control=bbr
+net.core.default_qdisc=fq
+SYSCTL
+  sysctl --system >/dev/null 2>&1 || true
+  echo "已应用网络调优（BBR）"
+fi
 
 # 3.5 限制系统日志占用（小硬盘服务器防爆盘：journal 最多 50MB）
 mkdir -p /etc/systemd/journald.conf.d
