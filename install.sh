@@ -6,7 +6,7 @@
 #   然后按提示依次输入：面板地址、对接密钥、节点ID、端口
 #
 # 非交互安装（参数方式）：
-#   ./install.sh --panel https://soga.448877.xyz --token <server_token> --node-id 15721 [--port 443]
+#   ./install.sh --panel https://example.com --token <server_token> --node-id 15721 [--port 443]
 #
 # 二进制来源：优先用脚本同目录下的 xbnode 文件；没有则从
 # $XBNODE_DOWNLOAD_URL 下载（支持 .gz 压缩包，自动解压）。
@@ -39,8 +39,11 @@ if [[ -z "$PANEL" && -z "$TOKEN" && -z "$NODE_ID" ]]; then
   echo "  xbnode 节点后端安装（Xboard + AnyTLS）"
   echo "========================================"
   echo
-  read -rp "面板地址 [https://soga.448877.xyz]：" PANEL
-  PANEL="${PANEL:-https://soga.448877.xyz}"
+  read -rp "面板地址（例如 https://example.com）：" PANEL
+  if [[ -z "$PANEL" ]]; then
+    echo "面板地址不能为空" >&2
+    exit 1
+  fi
   read -rsp "对接密钥 server_token（输入时不显示）：" TOKEN
   echo
   if [[ -z "$TOKEN" ]]; then

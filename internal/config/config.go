@@ -11,7 +11,7 @@ import (
 
 // Config is the xbnode local configuration (JSON file).
 type Config struct {
-	// PanelURL is the base URL of the Xboard panel, e.g. https://soga.448877.xyz
+	// PanelURL is the base URL of the Xboard panel, e.g. https://example.com
 	PanelURL string `json:"panel_url"`
 	// Token is the Xboard server_token used for UniProxy authentication.
 	// It must never be logged.
