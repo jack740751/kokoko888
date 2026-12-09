@@ -203,3 +203,73 @@ func TestHTTPErrorSurfaced(t *testing.T) {
 		t.Fatal("expected error on 403 push")
 	}
 }
+
+func TestParseVMessNodeConfigVariants(t *testing.T) {
+	bodies := []string{
+		// tcp, legacy camelCase tls_settings
+		`{"protocol":"vmess","listen_ip":"0.0.0.0","server_port":8888,"network":"tcp","networkSettings":null,"tls":0,"tls_settings":{"serverName":null,"allowInsecure":"0"},"multiplex":null,"base_config":{"push_interval":45,"pull_interval":60}}`,
+		// ws + tls, headers host, network_settings object
+		`{"protocol":"vmess","server_port":443,"network":"ws","networkSettings":{"path":"/ray","headers":{"Host":"hkhk1.example.com"}},"tls":1,"tls_settings":null}`,
+		// ws + tls, empty-array networkSettings, ech + multiplex
+		`{"protocol":"vmess","server_port":443,"network":"ws","networkSettings":[],"tls":1,"tls_settings":{"server_name":"any.example.com","allow_insecure":false,"ech":{"enabled":true,"key":"KEY"}},"multiplex":{"enabled":true,"protocol":"smux","max_connections":4,"padding":false,"brutal":{"enabled":false,"up_mbps":100,"down_mbps":100}}}`,
+		// grpc serviceName
+		`{"protocol":"vmess","server_port":8443,"network":"grpc","networkSettings":{"serviceName":"GunService"},"tls":1,"tls_settings":{"server_name":"g.example.com","allow_insecure":true}}`,
+		// h2 host as list
+		`{"protocol":"vmess","server_port":8443,"network":"h2","networkSettings":{"path":"/h2","host":["a.example.com","b.example.com"]},"tls":1}`,
+		// tcp http header camouflage
+		`{"protocol":"vmess","server_port":8888,"network":"tcp","networkSettings":{"header":{"type":"http","request":{"path":["/"],"headers":{"Host":["www.example.com"]}}}},"tls":0}`,
+	}
+	for i, body := range bodies {
+		var cfg NodeConfig
+		if err := json.Unmarshal([]byte(body), &cfg); err != nil {
+			t.Fatalf("case %d: %v", i, err)
+		}
+		if cfg.Protocol != "vmess" {
+			t.Fatalf("case %d protocol=%q", i, cfg.Protocol)
+		}
+		switch i {
+		case 0:
+			if cfg.TLS != 0 || cfg.Network != "tcp" || cfg.NetworkSettings != nil && cfg.NetworkSettings.Path != "" {
+				t.Fatalf("case 0: %+v", cfg)
+			}
+		case 1:
+			if cfg.TLS != 1 || cfg.NetworkSettings.Path != "/ray" ||
+				cfg.NetworkSettings.Headers["Host"][0] != "hkhk1.example.com" {
+				t.Fatalf("case 1: %+v", cfg.NetworkSettings)
+			}
+		case 2:
+			if cfg.TLSSettings.ServerName != "any.example.com" ||
+				cfg.TLSSettings.ECH == nil || !cfg.TLSSettings.ECH.Enabled ||
+				cfg.Multiplex == nil || !cfg.Multiplex.Enabled {
+				t.Fatalf("case 2: %+v", cfg)
+			}
+		case 3:
+			if cfg.NetworkSettings.ServiceName != "GunService" || !cfg.TLSSettings.AllowInsecure {
+				t.Fatalf("case 3: %+v", cfg)
+			}
+		case 4:
+			if len(cfg.NetworkSettings.Host) != 2 {
+				t.Fatalf("case 4 host=%v", cfg.NetworkSettings.Host)
+			}
+		case 5:
+			if cfg.NetworkSettings.Header == nil || cfg.NetworkSettings.Header.Type != "http" {
+				t.Fatalf("case 5 header=%+v", cfg.NetworkSettings.Header)
+			}
+		}
+	}
+}
+
+func TestParseCertConfig(t *testing.T) {
+	body := `{"protocol":"vmess","server_port":443,"network":"ws","tls":1,` +
+		`"cert_config":{"domain":"node.example.com","cert_mode":"dns","email":"a@example.com",` +
+		`"dns_provider":"cloudflare","dns_env":{"CF_API_TOKEN":"tok"}}}`
+	var cfg NodeConfig
+	if err := json.Unmarshal([]byte(body), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	cc := cfg.CertConfig
+	if cc == nil || cc.CertMode != "dns" || cc.Domain != "node.example.com" ||
+		cc.DNSProvider != "cloudflare" || cc.DNSEnv["CF_API_TOKEN"] != "tok" {
+		t.Fatalf("cert_config=%+v", cc)
+	}
+}
