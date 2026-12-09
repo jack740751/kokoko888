@@ -1,4 +1,4 @@
-// xbnode: self-developed Xboard node backend for AnyTLS (phase 1 MVP).
+// xbnode: self-developed Xboard node backend (AnyTLS + VMess).
 package main
 
 import (
@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
@@ -27,7 +28,7 @@ import (
 // version is the xbnode release version. Bump on every release
 // (patch for fixes, minor for features) and keep in sync with
 // SCRIPT_VERSION in xbnode.sh.
-const version = "1.2.0"
+const version = "1.3.0"
 
 type app struct {
 	cfg     *config.Config
@@ -230,23 +231,48 @@ func (a *app) syncOnce(ctx context.Context, initial bool) error {
 		a.core.Stop()
 	}
 
-	certPath, keyPath, err := a.ensureCert(lastCfg)
-	if err != nil {
-		return err
+	protocol := lastCfg.Protocol
+	if protocol == "" {
+		protocol = a.cfg.NodeType
+	}
+	tlsEnabled := protocol != "vmess" || lastCfg.TLS == 1
+	serverName := lastCfg.ServerName
+	if serverName == "" {
+		serverName = lastCfg.TLSSettings.ServerName
+	}
+	var certPath, keyPath string
+	var acme *core.ACMEParams
+	if tlsEnabled {
+		var err error
+		certPath, keyPath, acme, err = a.resolveCert(lastCfg, serverName)
+		if err != nil {
+			return err
+		}
+	}
+	echKey := ""
+	if lastCfg.TLSSettings.ECH != nil && lastCfg.TLSSettings.ECH.Enabled {
+		echKey = lastCfg.TLSSettings.ECH.Key
 	}
 	configJSON, err := core.BuildConfig(core.Params{
-		ListenIP:       lastCfg.ListenIP,
-		Port:           a.effectivePort(lastCfg),
-		ServerName:     lastCfg.ServerName,
-		PaddingScheme:  lastCfg.PaddingScheme,
-		CertPath:       certPath,
-		KeyPath:        keyPath,
-		Users:          lastUsers,
-		V2RayAPIListen: a.cfg.V2RayAPIListen,
-		ClashAPIListen: a.cfg.ClashAPIListen,
-		ClashAPISecret: a.cfg.ClashAPISecret,
-		LogLevel:       a.cfg.LogLevel,
-		AliveTracking:  a.cfg.AliveTracking,
+		Protocol:        protocol,
+		ListenIP:        lastCfg.ListenIP,
+		Port:            a.effectivePort(lastCfg),
+		ServerName:      serverName,
+		PaddingScheme:   lastCfg.PaddingScheme,
+		CertPath:        certPath,
+		KeyPath:         keyPath,
+		Users:           lastUsers,
+		Network:         lastCfg.Network,
+		NetworkSettings: lastCfg.NetworkSettings,
+		TLSEnabled:      tlsEnabled,
+		ECHKey:          echKey,
+		Multiplex:       lastCfg.Multiplex,
+		ACME:            acme,
+		V2RayAPIListen:  a.cfg.V2RayAPIListen,
+		ClashAPIListen:  a.cfg.ClashAPIListen,
+		ClashAPISecret:  a.cfg.ClashAPISecret,
+		LogLevel:        a.cfg.LogLevel,
+		AliveTracking:   a.cfg.AliveTracking,
 	})
 	if err != nil {
 		return err
@@ -268,9 +294,23 @@ func (a *app) effectivePort(cfg *panel.NodeConfig) int {
 	return cfg.ServerPort
 }
 
-func (a *app) ensureCert(cfg *panel.NodeConfig) (string, string, error) {
-	domain := cfg.ServerName
+// resolveCert decides how the TLS certificate is provided.
+//
+// Mode resolution: local config cert_mode wins, then panel
+// cert_config.cert_mode, default "self".
+//   - self: self-signed cert in the data dir (existing behavior)
+//   - http/acme: sing-box ACME HTTP-01/TLS-ALPN auto cert
+//   - dns: sing-box ACME DNS-01 (panel dns_provider + dns_env)
+//   - file: PEM content from panel cert_config written to data dir
+//   - none: no cert material (only valid when TLS is off)
+//
+// ACME account/certs persist in <data_dir>/acme so restarts reuse them.
+func (a *app) resolveCert(cfg *panel.NodeConfig, serverName string) (string, string, *core.ACMEParams, error) {
+	domain := serverName
 	mode := "self"
+	email := a.cfg.CertEmail
+	var dnsProvider string
+	var dnsEnv map[string]string
 	if cfg.CertConfig != nil {
 		if cfg.CertConfig.Domain != "" {
 			domain = cfg.CertConfig.Domain
@@ -278,11 +318,57 @@ func (a *app) ensureCert(cfg *panel.NodeConfig) (string, string, error) {
 		if cfg.CertConfig.CertMode != "" {
 			mode = cfg.CertConfig.CertMode
 		}
+		if email == "" {
+			email = cfg.CertConfig.Email
+		}
+		dnsProvider = cfg.CertConfig.DNSProvider
+		dnsEnv = cfg.CertConfig.DNSEnv
 	}
-	if mode != "self" {
-		a.log.Warn("unsupported cert_mode, falling back to self-signed", "cert_mode", mode)
+	if a.cfg.CertMode != "" {
+		mode = a.cfg.CertMode
 	}
-	return cert.Ensure(a.cfg.DataDir, domain)
+	if a.cfg.CertDomain != "" {
+		domain = a.cfg.CertDomain
+	}
+	switch mode {
+	case "self", "":
+		certPath, keyPath, err := cert.Ensure(a.cfg.DataDir, domain)
+		return certPath, keyPath, nil, err
+	case "http", "acme", "dns":
+		if domain == "" {
+			return "", "", nil, errors.New("acme: domain is required (set cert_domain or panel cert_config.domain)")
+		}
+		acme := &core.ACMEParams{
+			Domain:  domain,
+			Email:   email,
+			DataDir: filepath.Join(a.cfg.DataDir, "acme"),
+		}
+		if mode == "dns" {
+			acme.DNSProvider = dnsProvider
+			acme.DNSEnv = dnsEnv
+		}
+		a.log.Info("using ACME auto certificate", "mode", mode, "domain", domain)
+		return "", "", acme, nil
+	case "file":
+		if cfg.CertConfig == nil || cfg.CertConfig.CertContent == "" || cfg.CertConfig.KeyContent == "" {
+			return "", "", nil, errors.New("cert_mode file: panel cert_config missing cert_content/key_content")
+		}
+		certPath, keyPath := cert.Paths(a.cfg.DataDir)
+		if err := os.MkdirAll(a.cfg.DataDir, 0o700); err != nil {
+			return "", "", nil, err
+		}
+		if err := os.WriteFile(certPath, []byte(cfg.CertConfig.CertContent), 0o644); err != nil {
+			return "", "", nil, err
+		}
+		if err := os.WriteFile(keyPath, []byte(cfg.CertConfig.KeyContent), 0o600); err != nil {
+			return "", "", nil, err
+		}
+		return certPath, keyPath, nil, nil
+	case "none":
+		return "", "", nil, errors.New("cert_mode none but TLS is enabled")
+	default:
+		return "", "", nil, fmt.Errorf("unsupported cert_mode %q", mode)
+	}
 }
 
 // pushOnce runs one traffic/alive/status reporting cycle.

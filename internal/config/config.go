@@ -18,7 +18,7 @@ type Config struct {
 	Token string `json:"token"`
 	// NodeID is the node code (v2_server.code) as string, e.g. "15721".
 	NodeID string `json:"node_id"`
-	// NodeType is the node protocol type, phase 1 only supports "anytls".
+	// NodeType is the node protocol type: "anytls" or "vmess".
 	NodeType string `json:"node_type"`
 	// DataDir stores certs and pending traffic state.
 	DataDir string `json:"data_dir"`
@@ -37,6 +37,14 @@ type Config struct {
 	// per-connection overhead and phase 1 does not enforce device
 	// limits. Traffic byte accounting is unaffected.
 	AliveTracking bool `json:"alive_tracking"`
+	// CertMode overrides the panel cert_config mode: "" = follow panel,
+	// "self" = self-signed, "acme"/"http" = ACME HTTP-01 auto cert,
+	// "dns" = ACME DNS-01 (credentials from panel dns_env).
+	CertMode string `json:"cert_mode"`
+	// CertEmail is the ACME account email (optional).
+	CertEmail string `json:"cert_email"`
+	// CertDomain is the ACME domain; empty = panel domain / SNI.
+	CertDomain string `json:"cert_domain"`
 }
 
 // Load reads and validates the config file at path.
@@ -86,8 +94,13 @@ func (c *Config) Validate() error {
 	if c.NodeID == "" {
 		return errors.New("node_id is required")
 	}
-	if c.NodeType != "anytls" {
-		return fmt.Errorf("unsupported node_type %q (phase 1 only supports anytls)", c.NodeType)
+	if c.NodeType != "anytls" && c.NodeType != "vmess" {
+		return fmt.Errorf("unsupported node_type %q (supports anytls, vmess)", c.NodeType)
+	}
+	switch c.CertMode {
+	case "", "self", "acme", "http", "dns", "file", "none":
+	default:
+		return fmt.Errorf("unsupported cert_mode %q", c.CertMode)
 	}
 	if c.ListenPortOverride < 0 || c.ListenPortOverride > 65535 {
 		return fmt.Errorf("invalid listen_port_override %d", c.ListenPortOverride)

@@ -3,7 +3,7 @@
 # 用法：直接运行 xbnode 打开管理菜单
 set -uo pipefail
 
-SCRIPT_VERSION="v1.2.0"
+SCRIPT_VERSION="v1.3.0"
 BIN_DIR="/usr/local/xbnode"
 BIN="$BIN_DIR/xbnode"
 CONF_ROOT="/etc/xbnode"
@@ -78,7 +78,7 @@ install_binary() {
 install_unit_template() {
   cat > "$UNIT_TEMPLATE" <<'UNIT'
 [Unit]
-Description=xbnode instance %i - Xboard AnyTLS node backend
+Description=xbnode instance %i - Xboard node backend
 After=network-online.target
 Wants=network-online.target
 
@@ -176,6 +176,29 @@ quick_config() {
   [[ -n "$token" ]] || { red "对接密钥不能为空"; return 1; }
   read -rp "节点ID（Xboard 面板里的节点 code）：" node_id
   [[ -n "$node_id" ]] || { red "节点ID不能为空"; return 1; }
+  local node_type proto_choice
+  echo "节点协议：1. AnyTLS（默认）  2. VMess"
+  read -rp "请选择协议 [1-2]：" proto_choice
+  case "${proto_choice:-1}" in
+    1) node_type="anytls" ;;
+    2) node_type="vmess" ;;
+    *) red "协议选择错误"; return 1 ;;
+  esac
+  local cert_mode="" cert_email="" cert_domain=""
+  if [[ "$node_type" == "vmess" ]]; then
+    echo "证书模式（VMess 开 TLS 时生效）：1. 自签证书（默认）  2. 自动申请真证书（ACME，需域名解析到本机且 80/443 可达）"
+    local cert_choice
+    read -rp "请选择证书模式 [1-2]：" cert_choice
+    case "${cert_choice:-1}" in
+      1) cert_mode="self" ;;
+      2)
+        cert_mode="acme"
+        read -rp "证书域名（回车 = 用面板配置的域名/SNI）：" cert_domain
+        read -rp "ACME 邮箱（可留空）：" cert_email
+        ;;
+      *) red "证书模式选择错误"; return 1 ;;
+    esac
+  fi
   read -rp "监听端口（直接回车 = 用面板配置的端口）：" port
   port="${port:-0}"
   local vport cport
@@ -192,14 +215,17 @@ quick_config() {
   "panel_url": "$panel",
   "token": "$token",
   "node_id": "$node_id",
-  "node_type": "anytls",
+  "node_type": "$node_type",
   "data_dir": "$dir/data",
   "listen_port_override": $port,
   "log_level": "warn",
   "alive_tracking": false,
   "v2ray_api_listen": "127.0.0.1:$vport",
   "clash_api_listen": "127.0.0.1:$cport",
-  "clash_api_secret": ""
+  "clash_api_secret": "",
+  "cert_mode": "$cert_mode",
+  "cert_email": "$cert_email",
+  "cert_domain": "$cert_domain"
 }
 EOF
   chmod 600 "$dir/config.json"
@@ -257,7 +283,7 @@ instance_menu() {
     echo "  7. 设置开机自启"
     echo "  8. 取消开机自启"
     echo "————————————————"
-    echo "  9. 快速配置（面板/密钥/节点ID/端口）"
+    echo "  9. 快速配置（面板/密钥/节点ID/协议/端口）"
     echo " 10. 编辑配置文件"
     echo " 11. 删除实例"
     echo
