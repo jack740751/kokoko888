@@ -3,7 +3,7 @@
 # 用法：直接运行 xbnode 打开管理菜单
 set -uo pipefail
 
-SCRIPT_VERSION="v1.3.0"
+SCRIPT_VERSION="v1.3.1"
 BIN_DIR="/usr/local/xbnode"
 BIN="$BIN_DIR/xbnode"
 CONF_ROOT="/etc/xbnode"

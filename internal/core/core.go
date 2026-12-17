@@ -398,6 +398,7 @@ type Manager struct {
 	box     *box.Box
 	traffic *trafficcontrol.Manager
 	conn    *grpc.ClientConn
+	gate    *sniGate
 }
 
 // Running reports whether a box instance is active.
@@ -442,10 +443,28 @@ func (m *Manager) Start(configJSON []byte, v2rayAPIListen string) error {
 	return nil
 }
 
+// StartGate fronts the running inbound with the SNI gate: public
+// listenAddr forwards only ClientHellos whose SNI matches sni to the
+// internal upstream address. Call after Start.
+func (m *Manager) StartGate(listenAddr, upstream, sni string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	g, err := startSNIGate(listenAddr, upstream, sni)
+	if err != nil {
+		return fmt.Errorf("core: sni gate: %w", err)
+	}
+	m.gate = g
+	return nil
+}
+
 // Stop closes the current box instance.
 func (m *Manager) Stop() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.gate != nil {
+		m.gate.close()
+		m.gate = nil
+	}
 	if m.conn != nil {
 		_ = m.conn.Close()
 		m.conn = nil

@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -28,7 +29,7 @@ import (
 // version is the xbnode release version. Bump on every release
 // (patch for fixes, minor for features) and keep in sync with
 // SCRIPT_VERSION in xbnode.sh.
-const version = "1.3.0"
+const version = "1.3.1"
 
 type app struct {
 	cfg     *config.Config
@@ -253,10 +254,25 @@ func (a *app) syncOnce(ctx context.Context, initial bool) error {
 	if lastCfg.TLSSettings.ECH != nil && lastCfg.TLSSettings.ECH.Enabled {
 		echKey = lastCfg.TLSSettings.ECH.Key
 	}
+	// AnyTLS runs behind an SNI gate on the public port so browsers
+	// and scanners get a reset instead of the self-signed cert (Soga
+	// behaviour). The sing-box inbound moves to a loopback port.
+	gated := (protocol == "" || protocol == "anytls") && serverName != ""
+	listenIP, listenPort := lastCfg.ListenIP, a.effectivePort(lastCfg)
+	internalPort := 0
+	if gated {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			return err
+		}
+		internalPort = ln.Addr().(*net.TCPAddr).Port
+		_ = ln.Close()
+		listenIP, listenPort = "127.0.0.1", internalPort
+	}
 	configJSON, err := core.BuildConfig(core.Params{
 		Protocol:        protocol,
-		ListenIP:        lastCfg.ListenIP,
-		Port:            a.effectivePort(lastCfg),
+		ListenIP:        listenIP,
+		Port:            listenPort,
 		ServerName:      serverName,
 		PaddingScheme:   lastCfg.PaddingScheme,
 		CertPath:        certPath,
@@ -279,6 +295,20 @@ func (a *app) syncOnce(ctx context.Context, initial bool) error {
 	}
 	if err := a.core.Start(configJSON, a.cfg.V2RayAPIListen); err != nil {
 		return err
+	}
+	if gated {
+		publicIP := lastCfg.ListenIP
+		if publicIP == "" {
+			publicIP = "0.0.0.0"
+		}
+		if err := a.core.StartGate(
+			net.JoinHostPort(publicIP, fmt.Sprint(a.effectivePort(lastCfg))),
+			net.JoinHostPort("127.0.0.1", fmt.Sprint(internalPort)),
+			serverName,
+		); err != nil {
+			a.core.Stop()
+			return err
+		}
 	}
 	a.mu.Lock()
 	a.appliedHash = hash
